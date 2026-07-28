@@ -11,26 +11,27 @@ $userId = require_auth();
 // Verificar que el usuario de la sesión existe (evita IDs huérfanos)
 $check = db()->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
 $check->execute([$userId]);
-if (!$check->fetch()) {
+if (!$check->fetchColumn()) {
     json_response(['error' => 'No autenticado'], 401);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    // Solo la fila de ESTE usuario. Sin fallback a JSON legacy ni a otros user_id.
+    // Solo la fila de ESTE usuario. Sin fallback global ni JSON legacy en disco.
     $stmt = db()->prepare('SELECT state FROM user_states WHERE user_id = ? LIMIT 1');
-    $stmt->execute([$userId]);
-    $row = $stmt->fetch();
+    $stmt->bindValue(1, $userId, PDO::PARAM_INT);
+    $stmt->execute();
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$row) {
-        json_response(['state' => null]);
+        json_response(['state' => null, 'user_id' => $userId]);
     }
 
     $normalized = normalize_user_state($row['state']);
     if ($normalized === null || is_empty_app_state($normalized)) {
-        json_response(['state' => null]);
+        json_response(['state' => null, 'user_id' => $userId]);
     }
 
-    json_response(['state' => $normalized]);
+    json_response(['state' => finalize_app_state_json($normalized), 'user_id' => $userId]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -57,9 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'INSERT INTO user_states (user_id, state) VALUES (?, ?)
          ON DUPLICATE KEY UPDATE state = VALUES(state), updated_at = CURRENT_TIMESTAMP'
     );
-    $stmt->execute([$userId, $stateJson]);
+    $stmt->bindValue(1, $userId, PDO::PARAM_INT);
+    $stmt->bindValue(2, $stateJson, PDO::PARAM_STR);
+    $stmt->execute();
 
-    json_response(['ok' => true]);
+    json_response(['ok' => true, 'user_id' => $userId]);
 }
 
 json_response(['error' => 'Método no permitido'], 405);

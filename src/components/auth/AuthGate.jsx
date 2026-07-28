@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { getSessionUser } from "../../utils/auth.js";
-import { setStorageUser } from "../../utils/storage.js";
+import { getSessionUser, logout } from "../../utils/auth.js";
+import { clearAllPresupuestoStorage, setStorageUser } from "../../utils/storage.js";
 import { LoginScreen } from "./LoginScreen.jsx";
 import { BudgetApp } from "../../app/BudgetApp.jsx";
 import "../../styles/auth.css";
@@ -15,13 +15,13 @@ export function AuthGate() {
       try {
         const sessionUser = await getSessionUser();
         if (!cancelled) {
-          setUser(sessionUser);
           setStorageUser(sessionUser?.id ?? null);
+          setUser(sessionUser);
         }
       } catch {
         if (!cancelled) {
-          setUser(null);
           setStorageUser(null);
+          setUser(null);
         }
       } finally {
         if (!cancelled) setChecking(false);
@@ -31,11 +31,18 @@ export function AuthGate() {
   }, []);
 
   function handleAuthSuccess(nextUser) {
+    clearAllPresupuestoStorage();
     setStorageUser(nextUser.id);
     setUser(nextUser);
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      await logout();
+    } catch {
+      // cerrar sesión local aunque falle el servidor
+    }
+    clearAllPresupuestoStorage();
     setStorageUser(null);
     setUser(null);
   }
@@ -52,5 +59,5 @@ export function AuthGate() {
     return <LoginScreen onSuccess={handleAuthSuccess} />;
   }
 
-  return <BudgetApp user={user} onLogout={handleLogout} />;
+  return <BudgetApp key={user.id} user={user} onLogout={handleLogout} />;
 }

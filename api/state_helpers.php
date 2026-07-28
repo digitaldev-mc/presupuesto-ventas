@@ -15,7 +15,7 @@ function normalize_user_state(mixed $state): ?string
     if (is_string($state)) {
         $decoded = json_decode($state, true);
         if (json_last_error() !== JSON_ERROR_NONE) {
-            return $state;
+            return finalize_app_state_json($state);
         }
         $state = $decoded;
     }
@@ -28,15 +28,47 @@ function normalize_user_state(mixed $state): ?string
     if (array_key_exists('state', $state) && !array_key_exists('overrides', $state)) {
         $inner = $state['state'];
         if (is_string($inner)) {
-            return $inner;
+            return finalize_app_state_json($inner);
         }
         if (is_array($inner)) {
-            return json_encode($inner, JSON_UNESCAPED_UNICODE);
+            return json_encode(repair_app_state_shape($inner), JSON_UNESCAPED_UNICODE);
         }
         return null;
     }
 
-    return json_encode($state, JSON_UNESCAPED_UNICODE);
+    return json_encode(repair_app_state_shape($state), JSON_UNESCAPED_UNICODE);
+}
+
+/** MySQL JSON a veces devuelve {} como []. El frontend distingue {} de []. */
+function repair_app_state_shape(array $state): array
+{
+    $objectKeys = ['overrides', 'priceOverrides', 'real', 'realIngresosOverride', 'sales', 'unitReal', 'unitSales', 'kpis'];
+    foreach ($objectKeys as $key) {
+        $val = $state[$key] ?? null;
+        if (!is_array($val) || array_is_list($val)) {
+            $state[$key] = new stdClass();
+            continue;
+        }
+        $state[$key] = $val;
+    }
+
+    if (!isset($state['vendedores']) || !is_array($state['vendedores']) || !array_is_list($state['vendedores'])) {
+        $state['vendedores'] = [];
+    }
+
+    return $state;
+}
+
+function finalize_app_state_json(?string $stateJson): ?string
+{
+    if ($stateJson === null || $stateJson === '') {
+        return null;
+    }
+    $decoded = json_decode($stateJson, true);
+    if (!is_array($decoded)) {
+        return $stateJson;
+    }
+    return json_encode(repair_app_state_shape($decoded), JSON_UNESCAPED_UNICODE);
 }
 
 function is_empty_app_state(?string $stateJson): bool

@@ -74,13 +74,12 @@ if ($action === 'login') {
         json_response(['error' => 'Correo o contraseña incorrectos'], 401);
     }
 
-    session_regenerate_id(true);
-    $_SESSION['user_id'] = (int) $user['id'];
+    auth_bind_user((int) $user['id']);
     json_response(['user' => user_public($user)]);
 }
 
 if ($action === 'register') {
-    if (empty($config['allow_registration'])) {
+    if (empty(app_config()['allow_registration'])) {
         json_response(['error' => 'El registro está deshabilitado'], 403);
     }
 
@@ -109,8 +108,7 @@ if ($action === 'register') {
     $stmt->execute([$name, $email, $hash]);
     $userId = (int) db()->lastInsertId();
 
-    session_regenerate_id(true);
-    $_SESSION['user_id'] = $userId;
+    auth_bind_user($userId);
 
     json_response([
         'user' => [

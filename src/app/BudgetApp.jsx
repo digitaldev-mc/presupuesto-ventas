@@ -10,7 +10,6 @@ import {
 import { fmtCOP, fmtCOPShort, fmtPct } from "../utils/format.js";
 import { clone } from "../utils/clone.js";
 import { storage } from "../utils/storage.js";
-import { logout } from "../utils/auth.js";
 import { NumberInput } from "../components/inputs/NumberInput.jsx";
 import { CurrencyInput } from "../components/inputs/CurrencyInput.jsx";
 import { TopoLine } from "../components/layout/TopoLine.jsx";
@@ -54,30 +53,55 @@ export function BudgetApp({ user, onLogout }) {
   const [canScrollColsRight, setCanScrollColsRight] = useState(false);
   const tableScrollRef = useRef(null);
 
-  // load persisted state
+  const resetAppState = useCallback(() => {
+    setOverrides({});
+    setPriceOverrides({});
+    setReal({});
+    setRealIngresosOverride({});
+    setUnitReal({});
+    setUnitSales({});
+    setSales({});
+    setKpis({});
+    setVendedores([]);
+    setExpandedRow(null);
+    setExpandedUnit(null);
+    setLineSearch("");
+    setSaveState("idle");
+  }, []);
+
+  // Cargar estado persistido del usuario autenticado (nunca mezclar entre cuentas)
   useEffect(() => {
+    let cancelled = false;
+    setLoaded(false);
+    resetAppState();
+
     (async () => {
       try {
         const res = await storage.get("presupuesto:state");
+        if (cancelled) return;
         if (res && res.value) {
           const parsed = JSON.parse(res.value);
-          setOverrides(parsed.overrides || {});
-          setReal(parsed.real || {});
-          setRealIngresosOverride(parsed.realIngresosOverride || {});
-          setUnitReal(parsed.unitReal || {});
-          setPriceOverrides(parsed.priceOverrides || {});
-          setSales(parsed.sales || {});
-          setUnitSales(parsed.unitSales || {});
-          setKpis(parsed.kpis || {});
-          setVendedores(parsed.vendedores || []);
+          const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+          const arr = (v) => (Array.isArray(v) ? v : []);
+          setOverrides(obj(parsed.overrides));
+          setReal(obj(parsed.real));
+          setRealIngresosOverride(obj(parsed.realIngresosOverride));
+          setUnitReal(obj(parsed.unitReal));
+          setPriceOverrides(obj(parsed.priceOverrides));
+          setSales(obj(parsed.sales));
+          setUnitSales(obj(parsed.unitSales));
+          setKpis(obj(parsed.kpis));
+          setVendedores(arr(parsed.vendedores));
         }
-      } catch (e) {
-        // no saved data yet
+      } catch {
+        // sin datos guardados para este usuario
       } finally {
-        setLoaded(true);
+        if (!cancelled) setLoaded(true);
       }
     })();
-  }, []);
+
+    return () => { cancelled = true; };
+  }, [user.id, resetAppState]);
 
   const persistTimeoutRef = useRef(null);
   const persistSeqRef = useRef(0);
@@ -897,12 +921,7 @@ export function BudgetApp({ user, onLogout }) {
   const grandUtilidad = useMemo(() => items.reduce((a, i) => a + i.utilidad_total, 0), [items]);
   const avancePct = presupuestoAnual ? grandIngresos / presupuestoAnual : 0;
 
-  const handleLogout = useCallback(async () => {
-    try {
-      await logout();
-    } catch {
-      // cerrar sesión local aunque falle el servidor
-    }
+  const handleLogout = useCallback(() => {
     onLogout();
   }, [onLogout]);
 
