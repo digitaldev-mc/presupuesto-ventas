@@ -1,6 +1,7 @@
 RewriteEngine On
 
 # API
+RewriteRule ^api/auth/?$ api/auth.php [L,QSA]
 RewriteRule ^api/state/?$ api/state.php [L,QSA]
 
 # SPA: servir index.html para rutas que no sean archivos reales

@@ -1,42 +1,21 @@
 # Presupuesto de ventas — Manizales Comparte
 
-Aplicación web para gestionar el presupuesto de ventas Jul–Dic 2026, registrar ventas reales y tablero de control comercial.
+App web para presupuesto Jul–Dic 2026, ventas reales y tablero de control. Cada usuario inicia sesión y trabaja con sus propios datos.
 
-**Producción:** [Vercel](https://vercel.com) (frontend) + [Supabase](https://supabase.com) (persistencia compartida)
+**Producción:** https://presupuesto.manizalescomparte.com
 
-## Stack
-
-- React 18 + Vite 6 + Recharts
-- Supabase (`app_state` JSON) + localStorage
-- Deploy: Vercel (equipo Manizales Comparte)
-
-## Desarrollo local
+## Inicio rápido
 
 ```bash
 npm install
-cp .env.example .env.local   # pegar URL y anon key de Supabase
 npm run dev
+# En otra terminal, para la API local:
+php -S 127.0.0.1:8080 -t .
 ```
 
-## Supabase (una vez)
+## Documentación completa
 
-1. Crear proyecto en Supabase (nombre sugerido: `presupuesto-ventas-mc`)
-2. SQL Editor → ejecutar `supabase/schema.sql`
-3. Copiar `Project URL` y `anon public key` a `.env.local` y Vercel
-
-## Build
-
-```bash
-npm run build   # → dist/
-```
-
-## Funciones
-
-- Presupuesto editable por línea/mes
-- Ventas reales y tablero de control
-- Vista móvil dedicada (≤768px)
-- Exportar / importar respaldo JSON
-- Persistencia: localStorage + Supabase
+Ver **[OPERACION.md](./OPERACION.md)** (deploy, MySQL, auth, estructura).
 
 ## Repo
 

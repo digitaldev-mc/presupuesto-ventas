@@ -13,6 +13,8 @@ export function Sidebar({
   resetAll,
   onExportBackup,
   onImportBackup,
+  user,
+  onLogout,
 }) {
   return (
     <aside className="sidebar">
@@ -23,6 +25,18 @@ export function Sidebar({
           <div className="brand-sub">Presupuesto 2026 · Jul–Dic</div>
         </div>
       </div>
+
+      {user && (
+        <div className="user-chip">
+          <div className="user-chip-info">
+            <div className="user-chip-name">{user.name}</div>
+            <div className="user-chip-email">{user.email}</div>
+          </div>
+          <button type="button" className="logout-btn" onClick={onLogout}>
+            Salir
+          </button>
+        </div>
+      )}
 
       <button
         className={"dashboard-btn" + (view === "tablero" ? " active" : "")}

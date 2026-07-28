@@ -24,6 +24,8 @@ export function MobileApp(props) {
       resetAll={resetAll}
       onExportBackup={onExportBackup}
       onImportBackup={onImportBackup}
+      user={props.user}
+      onLogout={props.onLogout}
       toast={toast}
       onPresentation={() => { setSlideIndex(0); setPresentationOpen(true); }}
     >

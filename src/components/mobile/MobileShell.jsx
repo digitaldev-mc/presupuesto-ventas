@@ -14,6 +14,8 @@ export function MobileShell({
   resetAll,
   onExportBackup,
   onImportBackup,
+  user,
+  onLogout,
   toast,
   onPresentation,
   children,
@@ -43,6 +45,15 @@ export function MobileShell({
           </button>
         </div>
       </header>
+
+      {user && (
+        <div className="mobile-user-bar">
+          <span>{user.name}</span>
+          <button type="button" className="logout-btn" onClick={onLogout}>
+            Salir
+          </button>
+        </div>
+      )}
 
       <main className="mobile-main">{children}</main>
 

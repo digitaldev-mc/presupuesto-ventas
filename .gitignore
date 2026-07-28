@@ -6,4 +6,5 @@ public/
 .env.local
 .env.*.local
 .vercel/
+api/config.php
 *.log

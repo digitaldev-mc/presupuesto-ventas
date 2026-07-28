@@ -10,6 +10,7 @@ import {
 import { fmtCOP, fmtCOPShort, fmtPct } from "../utils/format.js";
 import { clone } from "../utils/clone.js";
 import { storage } from "../utils/storage.js";
+import { logout } from "../utils/auth.js";
 import { NumberInput } from "../components/inputs/NumberInput.jsx";
 import { CurrencyInput } from "../components/inputs/CurrencyInput.jsx";
 import { TopoLine } from "../components/layout/TopoLine.jsx";
@@ -26,7 +27,7 @@ import { buildBackupPayload, downloadBackupJson, readBackupFile } from "../utils
 import "../styles/app.css";
 import "../styles/mobile.css";
 
-export function BudgetApp() {
+export function BudgetApp({ user, onLogout }) {
   const isMobile = useIsMobile();
   const [overrides, setOverrides] = useState({}); // key: `${idx}|${month}` -> qty presupuestado
   const [priceOverrides, setPriceOverrides] = useState({}); // key: `${idx}|${month}` -> precio editado
@@ -57,7 +58,7 @@ export function BudgetApp() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await storage.get("presupuesto:state", false);
+        const res = await storage.get("presupuesto:state");
         if (res && res.value) {
           const parsed = JSON.parse(res.value);
           setOverrides(parsed.overrides || {});
@@ -91,7 +92,7 @@ export function BudgetApp() {
     if (!payload) return;
     pendingPayloadRef.current = null;
     try {
-      storage.set("presupuesto:state", JSON.stringify(payload), false);
+      storage.set("presupuesto:state", JSON.stringify(payload));
     } catch (e) {
       // ignorar: mejor esfuerzo al cerrar/refrescar
     }
@@ -131,7 +132,7 @@ export function BudgetApp() {
       pendingPayloadRef.current = null;
       (async () => {
         try {
-          await storage.set("presupuesto:state", JSON.stringify(payload), false);
+          await storage.set("presupuesto:state", JSON.stringify(payload));
           // si mientras se guardaba llegó un cambio más nuevo, no toques el estado de "guardado"
           if (seq === persistSeqRef.current) {
             setSaveState("saved");
@@ -152,7 +153,7 @@ export function BudgetApp() {
     pendingPayloadRef.current = null;
     setSaveState("saving");
     try {
-      await storage.set("presupuesto:state", JSON.stringify(payload), false);
+      await storage.set("presupuesto:state", JSON.stringify(payload));
       setSaveState("saved");
       setTimeout(() => setSaveState("idle"), 1200);
     } catch {
@@ -896,6 +897,15 @@ export function BudgetApp() {
   const grandUtilidad = useMemo(() => items.reduce((a, i) => a + i.utilidad_total, 0), [items]);
   const avancePct = presupuestoAnual ? grandIngresos / presupuestoAnual : 0;
 
+  const handleLogout = useCallback(async () => {
+    try {
+      await logout();
+    } catch {
+      // cerrar sesión local aunque falle el servidor
+    }
+    onLogout();
+  }, [onLogout]);
+
   if (!loaded) {
     return (
       <div className="app-root loading-root">
@@ -916,6 +926,7 @@ export function BudgetApp() {
     unitSalesCombined, unitLineOptions, expandedUnit, setExpandedUnit, expandedRow, setExpandedRow,
     sales, setQty, setPrice, setPriceAllMonths, setRealQty, setRealIngresos, clearRealForCell,
     addSale, removeSale, addLinkedSale, removeLinkedSale, removeUnitSale, resetReal, unitReal,
+    user, onLogout: handleLogout,
   };
 
   if (isMobile) {
@@ -935,6 +946,8 @@ export function BudgetApp() {
         resetAll={resetAll}
         onExportBackup={exportBackup}
         onImportBackup={importBackup}
+        user={user}
+        onLogout={handleLogout}
       />
       <main className="main">
         <header className="page-header">
@@ -1443,8 +1456,8 @@ export function BudgetApp() {
 
         <footer className="app-footer">
           {view === "presupuesto"
-            ? "Datos base: Presupuesto_manizales_comparte (Jul–Dic 2026). Los cambios de cantidad se guardan solo en este navegador."
-            : "El tablero de control se guarda solo en este navegador, igual que el presupuesto."}
+            ? "Datos base Jul–Dic 2026. Tus cambios se guardan en tu cuenta en el servidor."
+            : "El tablero de control se guarda en tu cuenta, igual que el presupuesto."}
         </footer>
       </main>
 

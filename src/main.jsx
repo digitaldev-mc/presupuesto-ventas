@@ -1,9 +1,9 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { BudgetApp } from "./app/BudgetApp.jsx";
+import { AuthGate } from "./components/auth/AuthGate.jsx";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BudgetApp />
+    <AuthGate />
   </React.StrictMode>
 );

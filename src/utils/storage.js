@@ -1,67 +1,74 @@
-import { createClient } from "@supabase/supabase-js";
+const STORAGE_KEY_PREFIX = "presupuesto:state";
 
-const STORAGE_KEY = "presupuesto:state";
-const STATE_ROW_ID = "default";
+let activeUserId = null;
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const supabase =
-  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
+export function setStorageUser(userId) {
+  activeUserId = userId != null ? String(userId) : null;
+}
+
+function storageKey() {
+  return activeUserId ? `${STORAGE_KEY_PREFIX}:${activeUserId}` : STORAGE_KEY_PREFIX;
+}
 
 async function remoteGet() {
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("app_state")
-    .select("state")
-    .eq("id", STATE_ROW_ID)
-    .maybeSingle();
-  if (error || data?.state == null) return null;
+  const res = await fetch("./api/state.php", { credentials: "include" });
+  if (res.status === 401) return { unauthorized: true };
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (data.state == null) return null;
   return typeof data.state === "string" ? data.state : JSON.stringify(data.state);
 }
 
 async function remoteSet(value) {
-  if (!supabase) return;
-  let parsed;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return;
-  }
-  await supabase.from("app_state").upsert({
-    id: STATE_ROW_ID,
-    state: parsed,
-    updated_at: new Date().toISOString(),
+  const res = await fetch("./api/state.php", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ state: value }),
   });
+  if (res.status === 401) {
+    throw new Error("No autenticado");
+  }
+  if (!res.ok) {
+    throw new Error("Error al guardar en servidor");
+  }
 }
 
 export const storage = {
-  async get(key, _shared) {
-    if (key !== STORAGE_KEY) return null;
+  async get(key) {
+    if (key !== `${STORAGE_KEY_PREFIX}` && !key.startsWith(`${STORAGE_KEY_PREFIX}:`)) return null;
+
     try {
       const remote = await remoteGet();
+      if (remote?.unauthorized) return null;
       if (remote) return { value: remote };
     } catch {
       // continuar con localStorage
     }
+
     try {
-      const local = localStorage.getItem(STORAGE_KEY);
+      const local = localStorage.getItem(storageKey());
       return local ? { value: local } : null;
     } catch {
       return null;
     }
   },
 
-  async set(key, value, _shared) {
-    if (key !== STORAGE_KEY) return;
+  async set(key, value) {
+    if (key !== `${STORAGE_KEY_PREFIX}` && !key.startsWith(`${STORAGE_KEY_PREFIX}:`)) return;
+
     try {
-      localStorage.setItem(STORAGE_KEY, value);
+      localStorage.setItem(storageKey(), value);
     } catch {
       // ignorar
     }
+
     try {
       await remoteSet(value);
     } catch {
-      // fallback silencioso
+      // fallback silencioso si el servidor no responde
     }
   },
 };
+
+export const STORAGE_KEY = STORAGE_KEY_PREFIX;
