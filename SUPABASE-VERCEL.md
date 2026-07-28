@@ -2,7 +2,7 @@
 
 ## GitHub ✅
 
-Repo: https://github.com/leofullstack7/presupuesto-ventas-mc  
+Repo: https://github.com/digitaldev-mc/presupuesto-ventas  
 Rama: `main`
 
 ## Vercel ⚠️ (equipo incorrecto)

@@ -40,4 +40,4 @@ npm run build   # → dist/
 
 ## Repo
 
-https://github.com/leofullstack7/presupuesto-ventas-mc
+https://github.com/digitaldev-mc/presupuesto-ventas
