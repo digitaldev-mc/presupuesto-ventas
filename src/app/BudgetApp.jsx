@@ -48,6 +48,10 @@ export function BudgetApp() {
   const [toast, setToast] = useState(null);
   const [expandedRow, setExpandedRow] = useState(null); // idx of row con venta-a-venta abierto
   const [expandedUnit, setExpandedUnit] = useState(null); // unidad con venta-a-venta abierta
+  const [lineSearch, setLineSearch] = useState("");
+  const [canScrollColsLeft, setCanScrollColsLeft] = useState(false);
+  const [canScrollColsRight, setCanScrollColsRight] = useState(false);
+  const tableScrollRef = useRef(null);
 
   // load persisted state
   useEffect(() => {
@@ -580,6 +584,14 @@ export function BudgetApp() {
     [items, activeUnit]
   );
 
+  const tableItems = useMemo(() => {
+    const q = lineSearch.trim().toLowerCase();
+    if (!q) return filteredItems;
+    return filteredItems.filter(
+      (i) => i.linea.toLowerCase().includes(q) || i.referencia.toLowerCase().includes(q)
+    );
+  }, [filteredItems, lineSearch]);
+
   const totals = useMemo(() => {
     const acc = { ingresos: 0, egresos: 0, utilidad: 0, realIngresos: 0, realEgresos: 0, realUtilidad: 0, anyReal: false };
     filteredItems.forEach((i) => {
@@ -606,6 +618,76 @@ export function BudgetApp() {
     });
     return acc;
   }, [filteredItems, activeMonth]);
+
+  const tableTotals = useMemo(() => {
+    const acc = { ingresos: 0, egresos: 0, utilidad: 0, realIngresos: 0, realEgresos: 0, realUtilidad: 0, anyReal: false };
+    tableItems.forEach((i) => {
+      if (activeMonth === "TOTAL") {
+        acc.ingresos += i.ingresos_total;
+        acc.egresos += i.egresos_total;
+        acc.utilidad += i.utilidad_total;
+        acc.realIngresos += i.real_ingresos_total;
+        acc.realEgresos += i.real_egresos_total;
+        acc.realUtilidad += i.real_utilidad_total;
+        if (i.real_registrado) acc.anyReal = true;
+      } else {
+        const cell = i.meses[activeMonth];
+        acc.ingresos += cell.ingresos || 0;
+        acc.egresos += cell.egresos || 0;
+        acc.utilidad += cell.utilidad || 0;
+        if (cell.has_real) {
+          acc.realIngresos += cell.real_ingresos || 0;
+          acc.realEgresos += cell.real_egresos || 0;
+          acc.realUtilidad += cell.real_utilidad || 0;
+          acc.anyReal = true;
+        }
+      }
+    });
+    return acc;
+  }, [tableItems, activeMonth]);
+
+  const updateTableScrollState = useCallback(() => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollColsLeft(el.scrollLeft > 4);
+    setCanScrollColsRight(el.scrollLeft < maxScroll - 4);
+  }, []);
+
+  const scrollTableColumns = useCallback((direction) => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const cols = Array.from(el.querySelectorAll("thead th.col-scroll"));
+    if (!cols.length) return;
+
+    const base = cols[0].offsetLeft;
+    const scrollPos = el.scrollLeft;
+    let currentIdx = 0;
+    cols.forEach((col, idx) => {
+      if (col.offsetLeft - base <= scrollPos + 8) currentIdx = idx;
+    });
+
+    const step = 3;
+    const targetIdx =
+      direction === "right"
+        ? Math.min(currentIdx + step, cols.length - 1)
+        : Math.max(currentIdx - step, 0);
+
+    el.scrollTo({ left: cols[targetIdx].offsetLeft - base, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    updateTableScrollState();
+    const el = tableScrollRef.current;
+    if (!el) return undefined;
+    el.addEventListener("scroll", updateTableScrollState, { passive: true });
+    const ro = new ResizeObserver(updateTableScrollState);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", updateTableScrollState);
+      ro.disconnect();
+    };
+  }, [updateTableScrollState, tableItems, activeMonth, activeUnit, view]);
 
   const monthlyChartData = useMemo(() => {
     return MONTHS.map((m) => {
@@ -1108,39 +1190,79 @@ export function BudgetApp() {
             <div>
               <h2>Detalle por línea{activeUnit !== "ALL" ? ` — ${UNIT_META[activeUnit].label}` : ""}</h2>
               <p>Edita la cantidad (Q) de cualquier mes para recalcular la fila</p>
+              <label className="line-search">
+                <span className="line-search-label">Buscar</span>
+                <input
+                  type="search"
+                  className="line-search-input"
+                  placeholder="Línea o referencia…"
+                  value={lineSearch}
+                  onChange={(e) => setLineSearch(e.target.value)}
+                />
+                {lineSearch.trim() && (
+                  <span className="line-search-count">
+                    {tableItems.length} de {filteredItems.length}
+                  </span>
+                )}
+              </label>
             </div>
-            <div className="month-tabs">
-              <button className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>Jul–Dic</button>
-              {MONTHS.map((m) => (
-                <button key={m} className={activeMonth === m ? "active" : ""} onClick={() => setActiveMonth(m)}>
-                  {MONTH_SHORT[m]}
+            <div className="table-head-controls">
+              <div className="month-tabs">
+                <button className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>Jul–Dic</button>
+                {MONTHS.map((m) => (
+                  <button key={m} className={activeMonth === m ? "active" : ""} onClick={() => setActiveMonth(m)}>
+                    {MONTH_SHORT[m]}
+                  </button>
+                ))}
+              </div>
+              <div className="table-col-nav">
+                <button
+                  type="button"
+                  className={"table-col-nav-btn pulse-left" + (canScrollColsLeft ? "" : " disabled")}
+                  onClick={() => scrollTableColumns("left")}
+                  disabled={!canScrollColsLeft}
+                  title="Ver columnas anteriores"
+                  aria-label="Desplazar columnas a la izquierda"
+                >
+                  ←
                 </button>
-              ))}
+                <span className="table-col-nav-hint">Desliza columnas</span>
+                <button
+                  type="button"
+                  className={"table-col-nav-btn pulse-right" + (canScrollColsRight ? "" : " disabled")}
+                  onClick={() => scrollTableColumns("right")}
+                  disabled={!canScrollColsRight}
+                  title="Ver más columnas"
+                  aria-label="Desplazar columnas a la derecha"
+                >
+                  →
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="table-scroll">
-            <table>
+          <div className="table-scroll" ref={tableScrollRef}>
+            <table className="detail-table">
               <thead>
                 <tr>
-                  <th className="col-expand"></th>
-                  <th className="col-unit">Unidad</th>
-                  <th className="col-line">Línea / referencia</th>
-                  <th className="col-um">U .MEDIDA</th>
-                  <th className="num col-qpresup">Cantidad</th>
-                  <th className="num col-precio">Precio</th>
-                  <th className="num">Ingresos</th>
-                  <th className="num">Egresos</th>
-                  <th className="num">Utilidad</th>
-                  <th className="num col-real col-qreal">Q real</th>
-                  <th className="num col-real">Ingresos reales</th>
-                  <th className="num col-real">Egresos reales</th>
-                  <th className="num col-real">Utilidad real</th>
-                  <th className="col-delete"></th>
+                  <th className="col-expand col-sticky col-sticky-expand"></th>
+                  <th className="col-unit col-sticky col-sticky-unit">Unidad</th>
+                  <th className="col-line col-sticky col-sticky-line">Línea / referencia</th>
+                  <th className="muted col-um col-scroll">U .MEDIDA</th>
+                  <th className="num col-qpresup col-scroll">Cantidad</th>
+                  <th className="num col-precio col-scroll">Precio</th>
+                  <th className="num col-scroll">Ingresos</th>
+                  <th className="num col-scroll">Egresos</th>
+                  <th className="num col-scroll">Utilidad</th>
+                  <th className="num col-real col-qreal col-scroll">Q real</th>
+                  <th className="num col-real col-scroll">Ingresos reales</th>
+                  <th className="num col-real col-scroll">Egresos reales</th>
+                  <th className="num col-real col-scroll">Utilidad real</th>
+                  <th className="col-delete col-scroll"></th>
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map((item) => {
+                {tableItems.map((item) => {
                   const cell = activeMonth === "TOTAL" ? null : item.meses[activeMonth];
                   const q = activeMonth === "TOTAL" ? MONTHS.reduce((a, m) => a + (item.meses[m].q || 0), 0) : cell.q;
                   const precio = activeMonth === "TOTAL" ? item.meses[MONTHS[0]].precio : cell.precio;
@@ -1168,7 +1290,7 @@ export function BudgetApp() {
                   return (
                     <React.Fragment key={item.idx}>
                     <tr className={edited ? "edited-row" : ""}>
-                      <td className="col-expand">
+                      <td className="col-expand col-sticky col-sticky-expand">
                         {canExpand && (
                           <button
                             className={"expand-toggle" + (isExpanded ? " open" : "") + (hasSaleLog ? " has-log" : "")}
@@ -1179,17 +1301,17 @@ export function BudgetApp() {
                           </button>
                         )}
                       </td>
-                      <td className="col-unit">
+                      <td className="col-unit col-sticky col-sticky-unit">
                         <span className="unit-tag" style={{ color: UNIT_META[item.unidad].color, borderColor: UNIT_META[item.unidad].color }}>
                           {UNIT_META[item.unidad].label}
                         </span>
                       </td>
-                      <td className="col-line">
+                      <td className="col-line col-sticky col-sticky-line">
                         <div className="line-name">{item.linea}</div>
                         <div className="ref-name">{item.referencia}</div>
                       </td>
-                      <td className="muted col-um">{item.um}</td>
-                      <td className="num">
+                      <td className="muted col-um col-scroll">{item.um}</td>
+                      <td className="num col-scroll">
                         {qtyEditable ? (
                           <NumberInput
                             className="qty-input qpresup-input"
@@ -1200,7 +1322,7 @@ export function BudgetApp() {
                           <span className="muted">{q}</span>
                         )}
                       </td>
-                      <td className="num">
+                      <td className="num col-scroll">
                         {editable ? (
                           <CurrencyInput
                             className="qty-input price-input"
@@ -1212,10 +1334,10 @@ export function BudgetApp() {
                           <span className="muted">{precio != null ? fmtCOP(precio) : "—"}</span>
                         )}
                       </td>
-                      <td className="num">{fmtCOP(ingresos)}</td>
-                      <td className="num muted">{fmtCOP(egresos)}</td>
-                      <td className="num accent">{fmtCOP(utilidad)}</td>
-                      <td className="num col-real col-qreal">
+                      <td className="num col-scroll">{fmtCOP(ingresos)}</td>
+                      <td className="num muted col-scroll">{fmtCOP(egresos)}</td>
+                      <td className="num accent col-scroll">{fmtCOP(utilidad)}</td>
+                      <td className="num col-real col-qreal col-scroll">
                         {realQEditable ? (
                           hasSaleLog ? (
                             <span className="muted real-locked" title="Calculado desde el registro venta a venta">
@@ -1235,7 +1357,7 @@ export function BudgetApp() {
                           <span className="muted">{realQ != null ? realQ : "—"}</span>
                         )}
                       </td>
-                      <td className="num col-real">
+                      <td className="num col-real col-scroll">
                         {hasSaleLog ? (
                           <span className="muted real-locked" title="Calculado desde el registro venta a venta">
                             {fmtCOP(realIngresos)}
@@ -1254,9 +1376,9 @@ export function BudgetApp() {
                           <span className="muted">{realIngresos != null ? fmtCOP(realIngresos) : "—"}</span>
                         )}
                       </td>
-                      <td className="num col-real muted">{realEgresos != null ? fmtCOP(realEgresos) : "—"}</td>
-                      <td className="num col-real accent">{realUtilidad != null ? fmtCOP(realUtilidad) : "—"}</td>
-                      <td className="col-delete">
+                      <td className="num col-real muted col-scroll">{realEgresos != null ? fmtCOP(realEgresos) : "—"}</td>
+                      <td className="num col-real accent col-scroll">{realUtilidad != null ? fmtCOP(realUtilidad) : "—"}</td>
+                      <td className="col-delete col-scroll">
                         {activeMonth !== "TOTAL" && hasRealHere && (
                           <button
                             className="delete-real-btn"
@@ -1270,8 +1392,10 @@ export function BudgetApp() {
                     </tr>
                     {isExpanded && (
                       <tr className="sale-log-row">
-                        <td></td>
-                        <td colSpan={13}>
+                        <td className="col-sticky col-sticky-expand"></td>
+                        <td className="col-sticky col-sticky-unit"></td>
+                        <td className="col-sticky col-sticky-line"></td>
+                        <td colSpan={11}>
                           <SaleLog
                             entries={saleLog}
                             precio={cell.precio}
@@ -1285,18 +1409,30 @@ export function BudgetApp() {
                     </React.Fragment>
                   );
                 })}
+                {tableItems.length === 0 && (
+                  <tr>
+                    <td colSpan={14} className="table-empty">
+                      No hay líneas que coincidan con «{lineSearch.trim()}».
+                    </td>
+                  </tr>
+                )}
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={6}>Total {activeUnit === "ALL" ? "general" : UNIT_META[activeUnit].label}</td>
-                  <td className="num">{fmtCOP(totals.ingresos)}</td>
-                  <td className="num">{fmtCOP(totals.egresos)}</td>
-                  <td className="num accent">{fmtCOP(totals.utilidad)}</td>
-                  <td className="num col-real">—</td>
-                  <td className="num col-real">{fmtCOP(totals.realIngresos)}</td>
-                  <td className="num col-real muted">{fmtCOP(totals.realEgresos)}</td>
-                  <td className="num col-real accent">{fmtCOP(totals.realUtilidad)}</td>
-                  <td></td>
+                  <td colSpan={3} className="col-sticky col-sticky-foot-label">
+                    Total {activeUnit === "ALL" ? "general" : UNIT_META[activeUnit].label}
+                  </td>
+                  <td className="col-scroll"></td>
+                  <td className="col-scroll"></td>
+                  <td className="col-scroll"></td>
+                  <td className="num col-scroll">{fmtCOP(tableTotals.ingresos)}</td>
+                  <td className="num col-scroll">{fmtCOP(tableTotals.egresos)}</td>
+                  <td className="num accent col-scroll">{fmtCOP(tableTotals.utilidad)}</td>
+                  <td className="num col-real col-scroll">—</td>
+                  <td className="num col-real col-scroll">{fmtCOP(tableTotals.realIngresos)}</td>
+                  <td className="num col-real muted col-scroll">{fmtCOP(tableTotals.realEgresos)}</td>
+                  <td className="num col-real accent col-scroll">{fmtCOP(tableTotals.realUtilidad)}</td>
+                  <td className="col-scroll"></td>
                 </tr>
               </tfoot>
             </table>
