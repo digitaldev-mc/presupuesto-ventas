@@ -42,8 +42,19 @@ export const storage = {
       const remote = await remoteGet();
       if (remote?.unauthorized) return null;
       if (remote) return { value: remote };
+      // Servidor respondió sin fila para este usuario → estado limpio.
+      // No usar localStorage (evita mezclar datos de otro usuario en el mismo navegador).
+      if (activeUserId) return null;
     } catch {
-      // continuar con localStorage
+      // Solo si falla la red: cache local del mismo usuario autenticado.
+      if (activeUserId) {
+        try {
+          const local = localStorage.getItem(storageKey());
+          return local ? { value: local } : null;
+        } catch {
+          return null;
+        }
+      }
     }
 
     try {

@@ -159,6 +159,21 @@ bash ~/presupuesto-src/scripts/deploy.sh
 - `api/config.php`
 - `data/` (legacy JSON en disco, ya no se usa para usuarios nuevos)
 
----
+### Reparar aislamiento entre usuarios
 
-*Última actualización: julio 2026 — login por usuario + MySQL en DreamHost.*
+Si usuarios nuevos ven datos del admin (copia de migración):
+
+```bash
+# Diagnóstico
+php ~/presupuesto-src/scripts/repair_user_states.php
+
+# Asignar JSON legacy solo al admin (si aún no tiene fila)
+php ~/presupuesto-src/scripts/repair_user_states.php --admin-email=admin@ejemplo.com
+
+# Borrar filas duplicadas en otros usuarios (idénticas al admin)
+php ~/presupuesto-src/scripts/repair_user_states.php --admin-email=admin@ejemplo.com --fix-duplicates
+```
+
+O en MySQL: `mysql/diagnose_user_states.sql`
+
+---

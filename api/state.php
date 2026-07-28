@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/db.php';
+require __DIR__ . '/state_helpers.php';
 
 $userId = require_auth();
 
+// Verificar que el usuario de la sesión existe (evita IDs huérfanos)
+$check = db()->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
+$check->execute([$userId]);
+if (!$check->fetch()) {
+    json_response(['error' => 'No autenticado'], 401);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    // Solo la fila de ESTE usuario. Sin fallback a JSON legacy ni a otros user_id.
     $stmt = db()->prepare('SELECT state FROM user_states WHERE user_id = ? LIMIT 1');
     $stmt->execute([$userId]);
     $row = $stmt->fetch();
@@ -16,12 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         json_response(['state' => null]);
     }
 
-    $state = $row['state'];
-    if (is_string($state)) {
-        json_response(['state' => $state]);
+    $normalized = normalize_user_state($row['state']);
+    if ($normalized === null || is_empty_app_state($normalized)) {
+        json_response(['state' => null]);
     }
 
-    json_response(['state' => json_encode($state, JSON_UNESCAPED_UNICODE)]);
+    json_response(['state' => $normalized]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
