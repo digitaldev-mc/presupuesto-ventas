@@ -216,3 +216,21 @@
 .mobile-user-bar .logout-btn {
   padding: 5px 9px;
 }
+
+.auth-host-warning h1 {
+  font-size: 1.25rem;
+}
+
+.auth-host-text {
+  color: #C8D4CC;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+
+.auth-host-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
