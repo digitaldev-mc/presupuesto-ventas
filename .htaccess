@@ -1,8 +1,11 @@
 RewriteEngine On
 
-# API
+# API públicos
 RewriteRule ^api/auth/?$ api/auth.php [L,QSA]
 RewriteRule ^api/state/?$ api/state.php [L,QSA]
+
+# Bloquear includes PHP directos
+RewriteRule ^api/(bootstrap|db|state_helpers|config)\.php$ - [F,L]
 
 # SPA: servir index.html para rutas que no sean archivos reales
 RewriteCond %{REQUEST_FILENAME} !-f

@@ -1,21 +1,39 @@
-const API_BASE = "./api";
+const API_BASE = "/api";
+
+async function parseResponse(res) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (text.trimStart().startsWith("<!DOCTYPE") || text.trimStart().startsWith("<html")) {
+      throw new Error(
+        "El servidor no respondió con JSON. Abre https://presupuesto.manizalescomparte.com"
+      );
+    }
+    throw new Error("Respuesta inválida del servidor");
+  }
+}
 
 async function apiFetch(path, options = {}) {
-  const res = await fetch(`${API_BASE}/${path}`, {
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-
-  let data = null;
+  let res;
   try {
-    data = await res.json();
+    res = await fetch(`${API_BASE}/${path}`, {
+      credentials: "include",
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+      ...options,
+    });
   } catch {
-    data = null;
+    throw new Error(
+      "No se pudo conectar al servidor. Si estás en local, ejecuta: php -S 127.0.0.1:8080 -t ."
+    );
   }
+
+  const data = await parseResponse(res);
 
   if (!res.ok) {
     const message = data?.error || `Error ${res.status}`;

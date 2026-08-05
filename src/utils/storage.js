@@ -37,7 +37,7 @@ function storageKey() {
 }
 
 async function remoteGet() {
-  const res = await fetch("./api/state.php", {
+  const res = await fetch("/api/state.php", {
     credentials: "include",
     cache: "no-store",
     headers: { "Cache-Control": "no-cache" },
@@ -51,7 +51,7 @@ async function remoteGet() {
 }
 
 async function remoteSet(value) {
-  const res = await fetch("./api/state.php", {
+  const res = await fetch("/api/state.php", {
     method: "POST",
     credentials: "include",
     cache: "no-store",

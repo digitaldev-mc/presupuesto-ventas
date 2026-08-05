@@ -16,6 +16,8 @@ ventas reales, tablero de control y presentación ejecutiva.
 
 **Stack:** React 18 · Vite 6 · Recharts · PHP 8 · MySQL · DreamHost VPS.
 
+**Hosting:** solo DreamHost (`presupuesto.manizalescomparte.com`). No hay deploy en Vercel ni Supabase.
+
 Cada usuario tiene **su propia sesión** y **sus propios datos** (login con correo y contraseña).
 
 ---
