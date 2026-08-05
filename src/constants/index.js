@@ -1,5 +1,11 @@
-export const MONTHS = ["Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
-export const MONTH_SHORT = { Julio: "Jul", Agosto: "Ago", Septiembre: "Sep", Octubre: "Oct", Noviembre: "Nov", Diciembre: "Dic" };
+export const MONTHS_H1 = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio"];
+export const MONTHS_H2 = ["Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+export const MONTHS = MONTHS_H2;
+export const MONTHS_ALL = [...MONTHS_H1, ...MONTHS_H2];
+export const MONTH_SHORT = {
+  Enero: "Ene", Febrero: "Feb", Marzo: "Mar", Abril: "Abr", Mayo: "May", Junio: "Jun",
+  Julio: "Jul", Agosto: "Ago", Septiembre: "Sep", Octubre: "Oct", Noviembre: "Nov", Diciembre: "Dic",
+};
 
 export const UNIT_META = {
   TURISMO:     { label: "Turismo",     color: "#D9A441", glyph: "◆" },

@@ -5,8 +5,13 @@ import {
 } from "recharts";
 import { RAW_DATA } from "../data/rawData.js";
 import {
-  MONTHS, MONTH_SHORT, UNIT_META, UNIT_ORDER, UNIT_TICKET_LABEL, FUNNEL_STAGES,
+  MONTHS, MONTHS_H2, MONTHS_ALL, MONTH_SHORT, UNIT_META, UNIT_ORDER, UNIT_TICKET_LABEL, FUNNEL_STAGES,
 } from "../constants/index.js";
+import {
+  SEMESTER_VIEWS, getPeriodMonths, getPeriodTitle, getPeriodKpiSuffix, getPeriodTotalLabel,
+  getItemPeriodTotals, getPrecioHintFromCatalog, chartMonthLabel,
+} from "../utils/semester.js";
+import { SemesterSwitch } from "../components/layout/SemesterSwitch.jsx";
 import { fmtCOP, fmtCOPShort, fmtPct } from "../utils/format.js";
 import { clone } from "../utils/clone.js";
 import { storage } from "../utils/storage.js";
@@ -42,7 +47,8 @@ export function BudgetApp({ user, onLogout }) {
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [activeUnit, setActiveUnit] = useState("ALL");
-  const [activeMonth, setActiveMonth] = useState(MONTHS[0]);
+  const [semesterView, setSemesterView] = useState(SEMESTER_VIEWS.H2);
+  const [activeMonth, setActiveMonth] = useState("TOTAL");
   const [ganttMetric, setGanttMetric] = useState("ingresos"); // ingresos | utilidad
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
   const [toast, setToast] = useState(null);
@@ -102,6 +108,15 @@ export function BudgetApp({ user, onLogout }) {
 
     return () => { cancelled = true; };
   }, [user.id, resetAppState]);
+
+  const periodMonths = useMemo(() => getPeriodMonths(semesterView), [semesterView]);
+  const periodTotalLabel = getPeriodTotalLabel(semesterView);
+  const periodKpiSuffix = getPeriodKpiSuffix(semesterView);
+  const periodTitle = getPeriodTitle(semesterView);
+
+  useEffect(() => {
+    setActiveMonth("TOTAL");
+  }, [semesterView]);
 
   const persistTimeoutRef = useRef(null);
   const persistSeqRef = useRef(0);
@@ -254,7 +269,7 @@ export function BudgetApp({ user, onLogout }) {
     setPriceOverrides((prev) => {
       const next = { ...prev };
       const v = value === "" ? undefined : Math.max(0, Number(value) || 0);
-      MONTHS.forEach((m) => {
+      periodMonths.forEach((m) => {
         const key = `${idx}|${m}`;
         if (v === undefined) delete next[key]; else next[key] = v;
       });
@@ -354,7 +369,8 @@ export function BudgetApp({ user, onLogout }) {
     const key = `${idx}|${month}`;
     if (priceOverrides[key] !== undefined) return priceOverrides[key];
     const raw = RAW_DATA.items[idx];
-    return raw ? raw.meses[month].precio : null;
+    if (raw?.meses[month]?.precio != null) return raw.meses[month].precio;
+    return raw ? getPrecioHintFromCatalog(raw) : null;
   };
 
   const saleValor = (s, precioFallback) =>
@@ -536,12 +552,17 @@ export function BudgetApp({ user, onLogout }) {
   // build working items with overrides + real sales applied
   const items = useMemo(() => {
     return RAW_DATA.items.map((raw, idx) => {
-      const item = clone(raw);
+      const item = { ...clone(raw), meses: {} };
+      const precioHint = getPrecioHintFromCatalog(raw);
       let ingresos_total = 0, egresos_total = 0, utilidad_total = 0;
       let real_ingresos_total = 0, real_egresos_total = 0, real_utilidad_total = 0, real_registrado = false;
-      MONTHS.forEach((m) => {
+
+      MONTHS_ALL.forEach((m) => {
+        const baseCell = raw.meses[m]
+          ? clone(raw.meses[m])
+          : { q: 0, precio: precioHint, ingresos: 0, egresos: 0, utilidad: 0 };
         const key = `${idx}|${m}`;
-        const cell = item.meses[m];
+        const cell = baseCell;
         const qOverride = overrides[key];
         const priceOverride = priceOverrides[key];
         const effQ = qOverride !== undefined ? qOverride : cell.q;
@@ -560,10 +581,11 @@ export function BudgetApp({ user, onLogout }) {
             ingresos,
             egresos,
             utilidad,
-            edited: effQ !== cell.q || effPrecio !== cell.precio,
+            edited: effQ !== (raw.meses[m]?.q ?? 0) || effPrecio !== (raw.meses[m]?.precio ?? precioHint),
           };
+        } else {
+          item.meses[m] = { ...cell };
         }
-        // real sales for this cell: valor directo de ingresos tiene prioridad sobre cantidad × precio
         const realQ = real[key];
         const realIngresosOv = realIngresosOverride[key];
         let realIngresos = 0, realEgresos = 0, realUtilidad = 0, hasReal = false;
@@ -579,23 +601,16 @@ export function BudgetApp({ user, onLogout }) {
           realUtilidad = realIngresos - realEgresos;
         }
         item.meses[m] = { ...item.meses[m], real_q: realQ, real_ingresos: realIngresos, real_egresos: realEgresos, real_utilidad: realUtilidad, has_real: hasReal };
-        ingresos_total += item.meses[m].ingresos || 0;
-        egresos_total += item.meses[m].egresos || 0;
-        utilidad_total += item.meses[m].utilidad || 0;
-        if (hasReal) {
-          real_registrado = true;
-          real_ingresos_total += realIngresos;
-          real_egresos_total += realEgresos;
-          real_utilidad_total += realUtilidad;
-        }
       });
-      item.ingresos_total = ingresos_total;
-      item.egresos_total = egresos_total;
-      item.utilidad_total = utilidad_total;
-      item.real_ingresos_total = real_ingresos_total;
-      item.real_egresos_total = real_egresos_total;
-      item.real_utilidad_total = real_utilidad_total;
-      item.real_registrado = real_registrado;
+
+      const h2Totals = getItemPeriodTotals(item, MONTHS_H2);
+      item.ingresos_total = h2Totals.ingresos;
+      item.egresos_total = h2Totals.egresos;
+      item.utilidad_total = h2Totals.utilidad;
+      item.real_ingresos_total = h2Totals.real_ingresos;
+      item.real_egresos_total = h2Totals.real_egresos;
+      item.real_utilidad_total = h2Totals.real_utilidad;
+      item.real_registrado = h2Totals.real_registrado;
       item.idx = idx;
       return item;
     });
@@ -621,13 +636,14 @@ export function BudgetApp({ user, onLogout }) {
     const acc = { ingresos: 0, egresos: 0, utilidad: 0, realIngresos: 0, realEgresos: 0, realUtilidad: 0, anyReal: false };
     filteredItems.forEach((i) => {
       if (activeMonth === "TOTAL") {
-        acc.ingresos += i.ingresos_total;
-        acc.egresos += i.egresos_total;
-        acc.utilidad += i.utilidad_total;
-        acc.realIngresos += i.real_ingresos_total;
-        acc.realEgresos += i.real_egresos_total;
-        acc.realUtilidad += i.real_utilidad_total;
-        if (i.real_registrado) acc.anyReal = true;
+        const pt = getItemPeriodTotals(i, periodMonths);
+        acc.ingresos += pt.ingresos;
+        acc.egresos += pt.egresos;
+        acc.utilidad += pt.utilidad;
+        acc.realIngresos += pt.real_ingresos;
+        acc.realEgresos += pt.real_egresos;
+        acc.realUtilidad += pt.real_utilidad;
+        if (pt.real_registrado) acc.anyReal = true;
       } else {
         const cell = i.meses[activeMonth];
         acc.ingresos += cell.ingresos || 0;
@@ -642,19 +658,20 @@ export function BudgetApp({ user, onLogout }) {
       }
     });
     return acc;
-  }, [filteredItems, activeMonth]);
+  }, [filteredItems, activeMonth, periodMonths]);
 
   const tableTotals = useMemo(() => {
     const acc = { ingresos: 0, egresos: 0, utilidad: 0, realIngresos: 0, realEgresos: 0, realUtilidad: 0, anyReal: false };
     tableItems.forEach((i) => {
       if (activeMonth === "TOTAL") {
-        acc.ingresos += i.ingresos_total;
-        acc.egresos += i.egresos_total;
-        acc.utilidad += i.utilidad_total;
-        acc.realIngresos += i.real_ingresos_total;
-        acc.realEgresos += i.real_egresos_total;
-        acc.realUtilidad += i.real_utilidad_total;
-        if (i.real_registrado) acc.anyReal = true;
+        const pt = getItemPeriodTotals(i, periodMonths);
+        acc.ingresos += pt.ingresos;
+        acc.egresos += pt.egresos;
+        acc.utilidad += pt.utilidad;
+        acc.realIngresos += pt.real_ingresos;
+        acc.realEgresos += pt.real_egresos;
+        acc.realUtilidad += pt.real_utilidad;
+        if (pt.real_registrado) acc.anyReal = true;
       } else {
         const cell = i.meses[activeMonth];
         acc.ingresos += cell.ingresos || 0;
@@ -669,7 +686,7 @@ export function BudgetApp({ user, onLogout }) {
       }
     });
     return acc;
-  }, [tableItems, activeMonth]);
+  }, [tableItems, activeMonth, periodMonths]);
 
   const updateTableScrollState = useCallback(() => {
     const el = tableScrollRef.current;
@@ -712,10 +729,10 @@ export function BudgetApp({ user, onLogout }) {
       el.removeEventListener("scroll", updateTableScrollState);
       ro.disconnect();
     };
-  }, [updateTableScrollState, tableItems, activeMonth, activeUnit, view]);
+  }, [updateTableScrollState, tableItems, activeMonth, activeUnit, view, semesterView]);
 
   const monthlyChartData = useMemo(() => {
-    return MONTHS.map((m) => {
+    return periodMonths.map((m) => {
       let ingresos = 0, egresos = 0, utilidad = 0, realIngresos = 0, anyReal = false;
       filteredItems.forEach((i) => {
         ingresos += i.meses[m].ingresos || 0;
@@ -723,13 +740,12 @@ export function BudgetApp({ user, onLogout }) {
         utilidad += i.meses[m].utilidad || 0;
         if (i.meses[m].has_real) { anyReal = true; realIngresos += i.meses[m].real_ingresos || 0; }
       });
-      return { mes: MONTH_SHORT[m], mesFull: m, Ingresos: ingresos, Egresos: egresos, Utilidad: utilidad, Real: anyReal ? realIngresos : null };
+      return { mes: chartMonthLabel(m), mesFull: m, Ingresos: ingresos, Egresos: egresos, Utilidad: utilidad, Real: anyReal ? realIngresos : null };
     });
-  }, [filteredItems]);
+  }, [filteredItems, periodMonths]);
 
-  // real vs presupuesto comparables (only over cells where real sales were registered)
   const ganttData = useMemo(() => {
-    return MONTHS.map((m) => {
+    return periodMonths.map((m) => {
       let presupuesto = 0, realVal = 0, anyReal = false;
       filteredItems.forEach((i) => {
         const cell = i.meses[m];
@@ -742,7 +758,7 @@ export function BudgetApp({ user, onLogout }) {
       });
       return { key: m, label: m, presupuesto, real: realVal, anyReal };
     });
-  }, [filteredItems, ganttMetric]);
+  }, [filteredItems, ganttMetric, periodMonths]);
 
   // datos de toda la compañía (sin filtro de unidad activa), para la presentación ejecutiva
   const companyMonthly = useMemo(() => {
@@ -783,19 +799,21 @@ export function BudgetApp({ user, onLogout }) {
   const unitBudgetTotals = useMemo(() => {
     const map = {};
     UNIT_ORDER.forEach((u) => (map[u] = 0));
-    items.forEach((i) => { map[i.unidad] = (map[i.unidad] || 0) + i.ingresos_total; });
+    items.forEach((i) => {
+      map[i.unidad] = (map[i.unidad] || 0) + getItemPeriodTotals(i, periodMonths).ingresos;
+    });
     return map;
-  }, [items]);
+  }, [items, periodMonths]);
 
-  // ventas reales agregadas desde el detalle por línea, por unidad
   const unitItemRealTotals = useMemo(() => {
     const sum = {}, any = {};
     UNIT_ORDER.forEach((u) => { sum[u] = 0; any[u] = false; });
     items.forEach((i) => {
-      if (i.real_registrado) { sum[i.unidad] += i.real_ingresos_total; any[i.unidad] = true; }
+      const pt = getItemPeriodTotals(i, periodMonths);
+      if (pt.real_registrado) { sum[i.unidad] += pt.real_ingresos; any[i.unidad] = true; }
     });
     return { sum, any };
-  }, [items]);
+  }, [items, periodMonths]);
 
   // valor efectivo por unidad: se suma lo registrado sin línea específica (genérico)
   // más lo registrado línea por línea en el detalle (incluye lo anexado desde esta misma sección)
@@ -812,7 +830,7 @@ export function BudgetApp({ user, onLogout }) {
     };
     Object.entries(unitSales).forEach(([u, list]) => (list || []).forEach((s) => applyRenta(u, s)));
     items.forEach((item) => {
-      MONTHS.forEach((m) => {
+      periodMonths.forEach((m) => {
         const list = sales[`${item.idx}|${m}`];
         if (list) list.forEach((s) => applyRenta(item.unidad, s));
       });
@@ -837,7 +855,7 @@ export function BudgetApp({ user, onLogout }) {
         realUtilidad: renta.any ? renta.utilidad : null,
       };
     });
-  }, [unitBudgetTotals, unitReal, unitItemRealTotals, unitSales, sales, items]);
+  }, [unitBudgetTotals, unitReal, unitItemRealTotals, unitSales, sales, items, periodMonths]);
 
   // líneas/referencias disponibles por unidad, para anexarlas al registrar una venta
   const unitLineOptions = useMemo(() => {
@@ -857,7 +875,7 @@ export function BudgetApp({ user, onLogout }) {
       });
     });
     items.forEach((item) => {
-      MONTHS.forEach((m) => {
+      periodMonths.forEach((m) => {
         const list = sales[`${item.idx}|${m}`];
         if (list && list.length) {
           list.forEach((s) => {
@@ -877,7 +895,7 @@ export function BudgetApp({ user, onLogout }) {
       map[u].sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
     });
     return map;
-  }, [unitSales, sales, items]);
+  }, [unitSales, sales, items, periodMonths]);
 
   const cumplimiento = useMemo(() => {
     const rows = activeUnit === "ALL" ? unitCompareData : unitCompareData.filter((d) => d.key === activeUnit);
@@ -888,10 +906,10 @@ export function BudgetApp({ user, onLogout }) {
 
   const unitPieData = useMemo(() => {
     return UNIT_ORDER.map((u) => {
-      const sum = items.filter((i) => i.unidad === u).reduce((a, i) => a + i.ingresos_total, 0);
+      const sum = items.filter((i) => i.unidad === u).reduce((a, i) => a + getItemPeriodTotals(i, periodMonths).ingresos, 0);
       return { name: UNIT_META[u].label, value: sum, unit: u };
     }).filter((d) => d.value > 0);
-  }, [items]);
+  }, [items, periodMonths]);
 
   // --- Datos del tablero de control (embudo comercial por unidad estratégica) ---
   const funnelData = useMemo(() => {
@@ -916,9 +934,9 @@ export function BudgetApp({ user, onLogout }) {
     return list.reduce((a, i) => a + i.ingresos_total, 0);
   }
 
-  const grandIngresos = useMemo(() => items.reduce((a, i) => a + i.ingresos_total, 0), [items]);
-  const grandEgresos = useMemo(() => items.reduce((a, i) => a + i.egresos_total, 0), [items]);
-  const grandUtilidad = useMemo(() => items.reduce((a, i) => a + i.utilidad_total, 0), [items]);
+  const grandIngresos = useMemo(() => items.reduce((a, i) => a + getItemPeriodTotals(i, periodMonths).ingresos, 0), [items, periodMonths]);
+  const grandEgresos = useMemo(() => items.reduce((a, i) => a + getItemPeriodTotals(i, periodMonths).egresos, 0), [items, periodMonths]);
+  const grandUtilidad = useMemo(() => items.reduce((a, i) => a + getItemPeriodTotals(i, periodMonths).utilidad, 0), [items, periodMonths]);
   const avancePct = presupuestoAnual ? grandIngresos / presupuestoAnual : 0;
 
   const handleLogout = useCallback(() => {
@@ -945,6 +963,7 @@ export function BudgetApp({ user, onLogout }) {
     unitSalesCombined, unitLineOptions, expandedUnit, setExpandedUnit, expandedRow, setExpandedRow,
     sales, setQty, setPrice, setPriceAllMonths, setRealQty, setRealIngresos, clearRealForCell,
     addSale, removeSale, addLinkedSale, removeLinkedSale, removeUnitSale, resetReal, unitReal,
+    semesterView, setSemesterView, periodMonths, periodTotalLabel, periodKpiSuffix, periodTitle,
     user, onLogout: handleLogout,
   };
 
@@ -974,7 +993,7 @@ export function BudgetApp({ user, onLogout }) {
           <div className="header-content">
             {view === "presupuesto" ? (
               <>
-                <p className="eyebrow">Segundo semestre · Julio a diciembre 2026</p>
+                <p className="eyebrow">{periodTitle}</p>
                 <h1>Presupuesto de ventas</h1>
                 <p className="header-desc">
                   Cada cifra de esta cordillera es una decisión: cuántos tickets, membresías o
@@ -1028,19 +1047,32 @@ export function BudgetApp({ user, onLogout }) {
           />
         ) : (
         <>
+        <SemesterSwitch value={semesterView} onChange={setSemesterView} />
+
+        {semesterView === SEMESTER_VIEWS.H1 && (
+          <div className="h1-data-banner">
+            <strong>Carga manual del primer semestre</strong>
+            <p>
+              Enero a junio no trae presupuesto base en el catálogo: registra cantidades, precios e
+              ingresos reales por línea. Si aplica, el precio sugerido se toma del catálogo de julio.
+              Tus cambios se guardan en tu cuenta.
+            </p>
+          </div>
+        )}
+
         <section className="kpi-row">
           <div className="kpi-card">
-            <span className="kpi-label">Ingresos · Jul–Dic</span>
+            <span className="kpi-label">Ingresos · {periodKpiSuffix}</span>
             <span className="kpi-value">{fmtCOP(grandIngresos)}</span>
             <span className="kpi-note gold">Meta de ventas 2026: {fmtCOPShort(metaAnual)}</span>
           </div>
           <div className="kpi-card">
-            <span className="kpi-label">Egresos · Jul–Dic</span>
+            <span className="kpi-label">Egresos · {periodKpiSuffix}</span>
             <span className="kpi-value">{fmtCOP(grandEgresos)}</span>
             <span className="kpi-note clay">{fmtPct(grandEgresos / (grandIngresos || 1))} de los ingresos</span>
           </div>
           <div className="kpi-card">
-            <span className="kpi-label">Utilidad bruta · Jul–Dic</span>
+            <span className="kpi-label">Utilidad bruta · {periodKpiSuffix}</span>
             <span className="kpi-value">{fmtCOP(grandUtilidad)}</span>
             <span className="kpi-note teal">Margen {fmtPct(grandUtilidad / (grandIngresos || 1))}</span>
           </div>
@@ -1108,7 +1140,7 @@ export function BudgetApp({ user, onLogout }) {
           <div className="panel pie-panel">
             <div className="panel-head">
               <h2>Ingresos por unidad</h2>
-              <p>Distribución Jul–Dic</p>
+              <p>Distribución {periodKpiSuffix}</p>
             </div>
             <ResponsiveContainer width="100%" height={220}>
               <PieChart>
@@ -1240,8 +1272,8 @@ export function BudgetApp({ user, onLogout }) {
             </div>
             <div className="table-head-controls">
               <div className="month-tabs">
-                <button className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>Jul–Dic</button>
-                {MONTHS.map((m) => (
+                <button className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>{periodTotalLabel}</button>
+                {periodMonths.map((m) => (
                   <button key={m} className={activeMonth === m ? "active" : ""} onClick={() => setActiveMonth(m)}>
                     {MONTH_SHORT[m]}
                   </button>
@@ -1296,21 +1328,23 @@ export function BudgetApp({ user, onLogout }) {
               <tbody>
                 {tableItems.map((item) => {
                   const cell = activeMonth === "TOTAL" ? null : item.meses[activeMonth];
-                  const q = activeMonth === "TOTAL" ? MONTHS.reduce((a, m) => a + (item.meses[m].q || 0), 0) : cell.q;
-                  const precio = activeMonth === "TOTAL" ? item.meses[MONTHS[0]].precio : cell.precio;
-                  const ingresos = activeMonth === "TOTAL" ? item.ingresos_total : cell.ingresos;
-                  const egresos = activeMonth === "TOTAL" ? item.egresos_total : cell.egresos;
-                  const utilidad = activeMonth === "TOTAL" ? item.utilidad_total : cell.utilidad;
+                  const rowTotals = getItemPeriodTotals(item, periodMonths);
+                  const q = activeMonth === "TOTAL" ? periodMonths.reduce((a, m) => a + (item.meses[m].q || 0), 0) : cell.q;
+                  const priceMonth = periodMonths.find((m) => item.meses[m].precio != null) || periodMonths[0];
+                  const precio = activeMonth === "TOTAL" ? item.meses[priceMonth].precio : cell.precio;
+                  const ingresos = activeMonth === "TOTAL" ? rowTotals.ingresos : cell.ingresos;
+                  const egresos = activeMonth === "TOTAL" ? rowTotals.egresos : cell.egresos;
+                  const utilidad = activeMonth === "TOTAL" ? rowTotals.utilidad : cell.utilidad;
                   const editable = true;
                   const qtyEditable = activeMonth !== "TOTAL";
                   const edited = activeMonth !== "TOTAL" && cell.edited;
 
                   const realQEditable = activeMonth !== "TOTAL" && !!cell;
-                  const realQ = activeMonth === "TOTAL" ? item.real_ingresos_total > 0 ? MONTHS.reduce((a, m) => a + (item.meses[m].real_q || 0), 0) : null : cell.real_q;
-                  const realIngresos = activeMonth === "TOTAL" ? item.real_ingresos_total : (cell.has_real ? cell.real_ingresos : null);
-                  const realEgresos = activeMonth === "TOTAL" ? item.real_egresos_total : (cell.has_real ? cell.real_egresos : null);
-                  const realUtilidad = activeMonth === "TOTAL" ? item.real_utilidad_total : (cell.has_real ? cell.real_utilidad : null);
-                  const hasRealHere = activeMonth === "TOTAL" ? item.real_registrado : cell.has_real;
+                  const realQ = activeMonth === "TOTAL" ? (rowTotals.real_registrado ? periodMonths.reduce((a, m) => a + (item.meses[m].real_q || 0), 0) : null) : cell.real_q;
+                  const realIngresos = activeMonth === "TOTAL" ? rowTotals.real_ingresos : (cell.has_real ? cell.real_ingresos : null);
+                  const realEgresos = activeMonth === "TOTAL" ? rowTotals.real_egresos : (cell.has_real ? cell.real_egresos : null);
+                  const realUtilidad = activeMonth === "TOTAL" ? rowTotals.real_utilidad : (cell.has_real ? cell.real_utilidad : null);
+                  const hasRealHere = activeMonth === "TOTAL" ? rowTotals.real_registrado : cell.has_real;
 
                   const salesKey = activeMonth !== "TOTAL" ? `${item.idx}|${activeMonth}` : null;
                   const saleLog = salesKey ? (sales[salesKey] || []) : [];
@@ -1475,7 +1509,9 @@ export function BudgetApp({ user, onLogout }) {
 
         <footer className="app-footer">
           {view === "presupuesto"
-            ? "Datos base Jul–Dic 2026. Tus cambios se guardan en tu cuenta en el servidor."
+            ? (semesterView === SEMESTER_VIEWS.H1
+              ? "Primer semestre 2026: carga manual enero–junio. Tus cambios se guardan en tu cuenta."
+              : "Datos base Jul–Dic 2026. Tus cambios se guardan en tu cuenta en el servidor.")
             : "El tablero de control se guarda en tu cuenta, igual que el presupuesto."}
         </footer>
       </main>

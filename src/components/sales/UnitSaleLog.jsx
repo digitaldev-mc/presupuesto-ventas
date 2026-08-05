@@ -116,7 +116,7 @@ export function UnitSaleLog({ entries, lineOptions, unit, onAddLinea, onRemove }
         />
         <button className="sale-add-btn" onClick={submit} disabled={!canSubmit}>+ Registrar venta</button>
       </div>
-      {fecha && !mes && <p className="unit-sale-hint">Elige una fecha entre julio y diciembre de 2026.</p>}
+      {fecha && !mes && <p className="unit-sale-hint">Elige una fecha de 2026 (enero a diciembre).</p>}
     </div>
   );
 }

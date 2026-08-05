@@ -3,8 +3,10 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell,
 } from "recharts";
-import { MONTHS, MONTH_SHORT, UNIT_META } from "../../constants/index.js";
+import { MONTH_SHORT, UNIT_META } from "../../constants/index.js";
+import { SEMESTER_VIEWS, getItemPeriodTotals } from "../../utils/semester.js";
 import { fmtCOP, fmtCOPShort, fmtPct } from "../../utils/format.js";
+import { SemesterSwitch } from "../../components/layout/SemesterSwitch.jsx";
 import { NumberInput } from "../../components/inputs/NumberInput.jsx";
 import { CurrencyInput } from "../../components/inputs/CurrencyInput.jsx";
 import { ChartTooltip, PieTooltip } from "../../components/charts/ChartTooltips.jsx";
@@ -48,11 +50,25 @@ export function PresupuestoMobile({
   removeUnitSale,
   resetReal,
   hasReal,
+  semesterView,
+  setSemesterView,
+  periodMonths,
+  periodTotalLabel,
+  periodKpiSuffix,
 }) {
   const [section, setSection] = useState("resumen");
 
   return (
     <div className="m-presupuesto">
+      <SemesterSwitch value={semesterView} onChange={setSemesterView} compact />
+
+      {semesterView === SEMESTER_VIEWS.H1 && (
+        <div className="h1-data-banner h1-data-banner-mobile">
+          <strong>Carga manual Ene–Jun</strong>
+          <p>Registra cantidades, precios e ingresos reales por línea. Precio sugerido desde julio cuando aplique.</p>
+        </div>
+      )}
+
       <div className="m-segmented">
         <button type="button" className={section === "resumen" ? "active" : ""} onClick={() => setSection("resumen")}>Resumen</button>
         <button type="button" className={section === "lineas" ? "active" : ""} onClick={() => setSection("lineas")}>Líneas</button>
@@ -63,7 +79,7 @@ export function PresupuestoMobile({
         <>
           <div className="m-kpi-scroll">
             <div className="m-kpi-card">
-              <span className="m-kpi-label">Ingresos Jul–Dic</span>
+              <span className="m-kpi-label">Ingresos {periodKpiSuffix}</span>
               <span className="m-kpi-value">{fmtCOPShort(grandIngresos)}</span>
               <span className="m-kpi-note">Meta 2026: {fmtCOPShort(metaAnual)}</span>
             </div>
@@ -127,8 +143,8 @@ export function PresupuestoMobile({
       {section === "lineas" && (
         <>
           <div className="m-month-pills">
-            <button type="button" className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>Jul–Dic</button>
-            {MONTHS.map((m) => (
+            <button type="button" className={activeMonth === "TOTAL" ? "active" : ""} onClick={() => setActiveMonth("TOTAL")}>{periodTotalLabel}</button>
+            {periodMonths.map((m) => (
               <button key={m} type="button" className={activeMonth === m ? "active" : ""} onClick={() => setActiveMonth(m)}>{MONTH_SHORT[m]}</button>
             ))}
           </div>
@@ -136,18 +152,20 @@ export function PresupuestoMobile({
           <div className="m-line-cards">
             {filteredItems.map((item) => {
               const cell = activeMonth === "TOTAL" ? null : item.meses[activeMonth];
-              const q = activeMonth === "TOTAL" ? MONTHS.reduce((a, m) => a + (item.meses[m].q || 0), 0) : cell.q;
-              const precio = activeMonth === "TOTAL" ? item.meses[MONTHS[0]].precio : cell.precio;
-              const ingresos = activeMonth === "TOTAL" ? item.ingresos_total : cell.ingresos;
-              const egresos = activeMonth === "TOTAL" ? item.egresos_total : cell.egresos;
-              const utilidad = activeMonth === "TOTAL" ? item.utilidad_total : cell.utilidad;
+              const rowTotals = getItemPeriodTotals(item, periodMonths);
+              const q = activeMonth === "TOTAL" ? periodMonths.reduce((a, m) => a + (item.meses[m].q || 0), 0) : cell.q;
+              const priceMonth = periodMonths.find((m) => item.meses[m].precio != null) || periodMonths[0];
+              const precio = activeMonth === "TOTAL" ? item.meses[priceMonth].precio : cell.precio;
+              const ingresos = activeMonth === "TOTAL" ? rowTotals.ingresos : cell.ingresos;
+              const egresos = activeMonth === "TOTAL" ? rowTotals.egresos : cell.egresos;
+              const utilidad = activeMonth === "TOTAL" ? rowTotals.utilidad : cell.utilidad;
               const qtyEditable = activeMonth !== "TOTAL";
               const edited = activeMonth !== "TOTAL" && cell.edited;
-              const realQ = activeMonth === "TOTAL" ? (item.real_ingresos_total > 0 ? MONTHS.reduce((a, m) => a + (item.meses[m].real_q || 0), 0) : null) : cell.real_q;
-              const realIngresos = activeMonth === "TOTAL" ? item.real_ingresos_total : (cell.has_real ? cell.real_ingresos : null);
-              const realEgresos = activeMonth === "TOTAL" ? item.real_egresos_total : (cell.has_real ? cell.real_egresos : null);
-              const realUtilidad = activeMonth === "TOTAL" ? item.real_utilidad_total : (cell.has_real ? cell.real_utilidad : null);
-              const hasRealHere = activeMonth === "TOTAL" ? item.real_registrado : cell.has_real;
+              const realQ = activeMonth === "TOTAL" ? (rowTotals.real_registrado ? periodMonths.reduce((a, m) => a + (item.meses[m].real_q || 0), 0) : null) : cell.real_q;
+              const realIngresos = activeMonth === "TOTAL" ? rowTotals.real_ingresos : (cell.has_real ? cell.real_ingresos : null);
+              const realEgresos = activeMonth === "TOTAL" ? rowTotals.real_egresos : (cell.has_real ? cell.real_egresos : null);
+              const realUtilidad = activeMonth === "TOTAL" ? rowTotals.real_utilidad : (cell.has_real ? cell.real_utilidad : null);
+              const hasRealHere = activeMonth === "TOTAL" ? rowTotals.real_registrado : cell.has_real;
               const salesKey = activeMonth !== "TOTAL" ? `${item.idx}|${activeMonth}` : null;
               const saleLog = salesKey ? (sales[salesKey] || []) : [];
               const hasSaleLog = saleLog.length > 0;

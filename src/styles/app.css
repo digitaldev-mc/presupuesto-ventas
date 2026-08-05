@@ -579,3 +579,130 @@ tfoot tr td:first-child { font-family: 'Fraunces', serif; font-size: 13px; }
 .presentation-dots { display: flex; gap: 8px; }
 .pres-dot { width: 9px; height: 9px; padding: 0; border-radius: 50%; background: #2C4234; border: none; cursor: pointer; }
 .pres-dot.active { background: #D9A441; width: 22px; border-radius: 5px; }
+
+/* Selector de semestre / año */
+.semester-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid #2A4234;
+  background: linear-gradient(145deg, #15261C 0%, #0F1B15 100%);
+  animation: semester-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes semester-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 164, 65, 0); }
+  50% { box-shadow: 0 0 28px 2px rgba(217, 164, 65, 0.12); }
+}
+
+.semester-switch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 88px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid #2C4234;
+  background: #12201A;
+  color: #B7C6BB;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+  font-family: inherit;
+}
+
+.semester-switch-btn:hover {
+  border-color: #4FA391;
+  background: #16261C;
+}
+
+.semester-switch-btn.active {
+  border-color: #D9A441;
+  background: linear-gradient(160deg, #1E3428 0%, #16261C 100%);
+  color: #F2EDE1;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.semester-switch-btn.pulse-active {
+  animation: semester-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes semester-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+
+.semester-switch-title {
+  font-family: 'Fraunces', serif;
+  font-size: 17px;
+  font-weight: 600;
+  color: #F2EDE1;
+}
+
+.semester-switch-line {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #9FB5A8;
+}
+
+.semester-switch-compact {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+
+.semester-switch-compact .semester-switch-btn {
+  min-height: 64px;
+  padding: 12px 14px;
+}
+
+.semester-switch-compact .semester-switch-title {
+  font-size: 15px;
+}
+
+.h1-data-banner {
+  margin: -8px 0 22px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid #3D5A48;
+  background: rgba(79, 163, 145, 0.08);
+}
+
+.h1-data-banner strong {
+  display: block;
+  font-family: 'Fraunces', serif;
+  font-size: 16px;
+  color: #D9A441;
+  margin-bottom: 6px;
+}
+
+.h1-data-banner p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #C9D6CC;
+}
+
+.h1-data-banner-mobile {
+  margin: 0 0 10px;
+  padding: 12px 14px;
+}
+
+.h1-data-banner-mobile strong {
+  font-size: 14px;
+}
+
+.h1-data-banner-mobile p {
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .semester-switch {
+    grid-template-columns: 1fr;
+  }
+}
