@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getSessionUser, logout } from "../../utils/auth.js";
 import { clearAllPresupuestoStorage, setStorageUser } from "../../utils/storage.js";
 import { LoginScreen } from "./LoginScreen.jsx";
+import { AuthLogo } from "./AuthLogo.jsx";
 import { BudgetApp } from "../../app/BudgetApp.jsx";
 import "../../styles/auth.css";
 
@@ -21,21 +22,25 @@ function WrongHostScreen() {
 
   return (
     <div className="auth-root">
-      <div className="auth-card auth-host-warning">
-        <div className="auth-brand">
-          <div className="auth-mark">!</div>
-          <div>
-            <h1>URL incorrecta</h1>
-            <p>Estás en <strong>{hostname}</strong></p>
-          </div>
+      <div className="auth-backdrop" aria-hidden="true">
+        <div className="auth-glow auth-glow--gold" />
+        <div className="auth-glow auth-glow--teal" />
+      </div>
+      <div className="auth-shell">
+        <AuthLogo size="md" />
+        <div className="auth-card auth-host-warning">
+          <header className="auth-header">
+            <h1 className="auth-title">URL incorrecta</h1>
+            <p className="auth-lead">Estás en <strong>{hostname}</strong></p>
+          </header>
+          <p className="auth-host-text">
+            Esta app solo funciona en DreamHost. En otros dominios la API responde
+            <strong> 403 Forbidden</strong> y el login no puede completarse.
+          </p>
+          <a className="auth-submit auth-host-link" href={productionUrl}>
+            Abrir {PRODUCTION_HOST}
+          </a>
         </div>
-        <p className="auth-host-text">
-          Esta app solo funciona en DreamHost. En Vercel u otros dominios la API responde
-          <strong> 403 Forbidden</strong> y el login no puede completarse.
-        </p>
-        <a className="auth-submit auth-host-link" href={productionUrl}>
-          Abrir {PRODUCTION_HOST}
-        </a>
       </div>
     </div>
   );
@@ -89,8 +94,9 @@ export function AuthGate() {
 
   if (checking) {
     return (
-      <div className="app-root loading-root">
-        <div className="loading-mark">MC</div>
+      <div className="auth-loading">
+        <AuthLogo size="md" />
+        <p className="auth-loading-text">Cargando sesión…</p>
       </div>
     );
   }

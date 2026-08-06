@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { login, register } from "../../utils/auth.js";
+import { AuthLogo } from "./AuthLogo.jsx";
 
 export function LoginScreen({ onSuccess }) {
   const [mode, setMode] = useState("login");
@@ -28,82 +29,87 @@ export function LoginScreen({ onSuccess }) {
 
   return (
     <div className="auth-root">
-      <div className="auth-card">
-        <div className="auth-brand">
-          <div className="auth-mark">MC</div>
-          <div>
-            <h1>Presupuesto de ventas</h1>
-            <p>Manizales Comparte · Jul–Dic 2026</p>
+      <div className="auth-backdrop" aria-hidden="true">
+        <div className="auth-glow auth-glow--gold" />
+        <div className="auth-glow auth-glow--teal" />
+      </div>
+
+      <div className="auth-shell">
+        <AuthLogo size="lg" showTagline />
+
+        <div className="auth-card">
+          <header className="auth-header">
+            <p className="auth-eyebrow">Presupuesto de ventas · 2026</p>
+            <h1 className="auth-title">Accede a tu panel</h1>
+            <p className="auth-lead">
+              Cada cuenta guarda su propio presupuesto y ventas reales en el servidor.
+            </p>
+          </header>
+
+          <div className="auth-tabs">
+            <button
+              type="button"
+              className={mode === "login" ? "active" : ""}
+              onClick={() => { setMode("login"); setError(""); }}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              className={mode === "register" ? "active" : ""}
+              onClick={() => { setMode("register"); setError(""); }}
+            >
+              Crear cuenta
+            </button>
           </div>
-        </div>
 
-        <div className="auth-tabs">
-          <button
-            type="button"
-            className={mode === "login" ? "active" : ""}
-            onClick={() => { setMode("login"); setError(""); }}
-          >
-            Iniciar sesión
-          </button>
-          <button
-            type="button"
-            className={mode === "register" ? "active" : ""}
-            onClick={() => { setMode("register"); setError(""); }}
-          >
-            Crear cuenta
-          </button>
-        </div>
+          <form className="auth-form" onSubmit={handleSubmit}>
+            {mode === "register" && (
+              <label className="auth-field">
+                <span>Nombre</span>
+                <input
+                  type="text"
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Tu nombre"
+                  required
+                />
+              </label>
+            )}
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          {mode === "register" && (
             <label className="auth-field">
-              <span>Nombre</span>
+              <span>Correo</span>
               <input
-                type="text"
-                autoComplete="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Tu nombre"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="correo@ejemplo.com"
                 required
               />
             </label>
-          )}
 
-          <label className="auth-field">
-            <span>Correo</span>
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="correo@ejemplo.com"
-              required
-            />
-          </label>
+            <label className="auth-field">
+              <span>Contraseña</span>
+              <input
+                type="password"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === "register" ? "Mínimo 8 caracteres" : "••••••••"}
+                minLength={mode === "register" ? 8 : undefined}
+                required
+              />
+            </label>
 
-          <label className="auth-field">
-            <span>Contraseña</span>
-            <input
-              type="password"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === "register" ? "Mínimo 8 caracteres" : "••••••••"}
-              minLength={mode === "register" ? 8 : undefined}
-              required
-            />
-          </label>
+            {error && <div className="auth-error">{error}</div>}
 
-          {error && <div className="auth-error">{error}</div>}
-
-          <button type="submit" className="auth-submit" disabled={loading}>
-            {loading ? "Espera…" : mode === "login" ? "Entrar" : "Registrarme"}
-          </button>
-        </form>
-
-        <p className="auth-foot">
-          Cada cuenta guarda su propio presupuesto y ventas reales en el servidor.
-        </p>
+            <button type="submit" className="auth-submit" disabled={loading}>
+              {loading ? "Espera…" : mode === "login" ? "Entrar" : "Registrarme"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );
